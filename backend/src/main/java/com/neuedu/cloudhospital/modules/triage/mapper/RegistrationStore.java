@@ -84,7 +84,7 @@ public class RegistrationStore {
             rs.getLong("schedule_id"),
             rs.getLong("encounter_id"),
             rs.getObject("session_id", Long.class),
-            RegistrationStatus.valueOf(rs.getString("registration_status")));
+            RegistrationStatus.valueOf(rs.getString("registration_status")), null);
 
     private final JdbcTemplate db;
 
@@ -124,6 +124,16 @@ public class RegistrationStore {
                 JOIN base_encounter e ON e.registration_id = r.id
                 WHERE r.id = ?
                 """, REGISTRATION, registrationId).stream().findFirst();
+    }
+
+    /** Counts successful registrations in the trailing 10-minute window using the patient-time index. */
+    public int countRecentRegistrations(long patientId) {
+        Integer count = db.queryForObject("""
+                SELECT COUNT(*) FROM triage_registration
+                WHERE patient_id = ?
+                  AND created_at >= DATE_SUB(NOW(3), INTERVAL 10 MINUTE)
+                """, Integer.class, patientId);
+        return count == null ? 0 : count;
     }
 
     public boolean registrationExists(long patientId, long scheduleId) {

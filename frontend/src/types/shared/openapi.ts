@@ -972,6 +972,11 @@ export interface components {
             sessionId?: string;
             /** @description 挂号状态 */
             status: components["schemas"]["RegistrationStatus"];
+            /**
+             * @description 高频挂号操作提醒；10 分钟内成功挂号达到 3 次时返回，未触发时为空并省略此字段
+             * @example 您近期挂号操作较频繁，请确认是否为本人正常操作。
+             */
+            riskTip?: string;
         };
         /** @description 就诊 */
         EncounterDTO: {

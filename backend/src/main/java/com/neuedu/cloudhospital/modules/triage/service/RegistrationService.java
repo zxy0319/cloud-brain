@@ -21,6 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Profile({"mysql", "prod"})
 public class RegistrationService {
+    private static final int FREQUENT_REGISTRATION_THRESHOLD = 3;
+    private static final String FREQUENT_REGISTRATION_TIP =
+            "您近期挂号操作较频繁，请确认是否为本人正常操作。";
+
     public static class Failure extends RuntimeException {
         public final int status;
         public final int code;
@@ -71,8 +75,9 @@ public class RegistrationService {
             throw new Failure(409, 10009, "幂等键已用于不同的挂号请求");
         }
         if (claim.registrationId() != null) {
-            return store.registration(claim.registrationId())
+            RegistrationDTO replay = store.registration(claim.registrationId())
                     .orElseThrow(() -> new Failure(409, 10009, "挂号幂等记录不完整"));
+            return withFrequencyTip(replay);
         }
 
         // 幂等重放先返回已提交结果，不再依赖患者资料、会话状态或摘要服务的当前状态。
@@ -105,11 +110,21 @@ public class RegistrationService {
             long encounterId = store.insertEncounter(
                     registrationId, patientId, schedule.doctorId(), schedule.departmentId());
             store.completeIdempotency(patientId, requestKey, registrationId);
-            return store.registration(registrationId)
+            RegistrationDTO created = store.registration(registrationId)
                     .orElseThrow(() -> new IllegalStateException("挂号写入后记录不完整"));
+            return withFrequencyTip(created);
         } catch (DuplicateKeyException ex) {
             throw new Failure(409, 10009, "该挂号已由其他请求创建");
         }
+    }
+
+    private RegistrationDTO withFrequencyTip(RegistrationDTO result) {
+        int recentCount = store.countRecentRegistrations(result.patientId());
+        if (recentCount < FREQUENT_REGISTRATION_THRESHOLD) {
+            return result;
+        }
+        return new RegistrationDTO(result.registrationId(), result.patientId(), result.scheduleId(),
+                result.encounterId(), result.sessionId(), result.status(), FREQUENT_REGISTRATION_TIP);
     }
 
     @Transactional(readOnly = true)
