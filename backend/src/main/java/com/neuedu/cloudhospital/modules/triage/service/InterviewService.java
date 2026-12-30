@@ -128,7 +128,10 @@ public class InterviewService {
         var options = new java.util.ArrayList<BookingDialog.Option>();
         OfflineTriageInterview.Turn turn;
         if (lookup) {
-            var reply = schedules.map(tool -> tool.answer(text, options::addAll))
+            var reply = schedules.map(tool -> ScheduleAssistant.alternatives(text)
+                    ? store.summary(id).map(summary -> tool.alternativeReply(text, summary, interview, options))
+                            .orElse("请先完成导诊并生成摘要，再查询备选科室。")
+                    : tool.answer(text, options::addAll))
                     .orElse("当前环境未接入排班，请在挂号页查询。");
             turn = new OfflineTriageInterview.Turn(reply, java.util.Optional.empty());
         } else {

@@ -51,7 +51,59 @@ public class ScheduleAssistant {
     }
 
     static boolean isLookup(String text) {
-        return !requestsHelp(text) && (LOOKUP.matcher(text).find() || BookingDialog.command(text.strip()));
+        return !requestsHelp(text) && (alternatives(text) || LOOKUP.matcher(text).find() || BookingDialog.command(text.strip()));
+    }
+
+    static boolean alternatives(String text) {
+        return text.matches("(?s).*(备选科室|替代科室|(?:其他|其它|别的|别家|换(?:一?个)?|还有什么|还能挂什么|还可以挂什么)的?科(?:室)?).*");
+    }
+
+    String alternativeReply(String question, com.neuedu.cloudhospital.shared.dto.TriageSummaryDTO summary,
+                            DeepSeekInterview ai, java.util.List<BookingDialog.Option> options) {
+        for (var dept : directory.listDepartments()) {
+            if (question.contains(dept.name()) && !dept.departmentId().equals(summary.recommendedDepartmentId())) {
+                return "您提到的" + dept.name() + "与本次导诊摘要未匹配。您想查询" + dept.name()
+                        + "的排班，还是按导诊摘要查找备选科室？";
+            }
+        }
+        var matches = RecommendationService.recommend(summary, directory, ai);
+        if (matches.isEmpty()) return "暂未找到匹配的科室，请在挂号页查看科室目录。";
+        var primary = matches.get(0);
+        var first = primary.nextSchedule();
+        var reply = new StringBuilder(primary.department().name());
+        if (first == null) {
+            reply.append("从今天起 8 天内暂未查到可约号源。");
+        } else {
+            reply.append("仍有号，最近可约 ").append(first.visitDate()).append(period(first.timeSlot()))
+                    .append("，该排班还剩 ").append(first.remainingQuota()).append(" 个号。");
+        }
+        if (matches.size() == 1) return reply + "根据这次导诊摘要，暂时无法推荐其他科室。请向医院导诊台确认是否适合换科。";
+        var other = matches.get(1).nextSchedule();
+        boolean earlier = first != null && (other.visitDate().isBefore(first.visitDate())
+                || other.visitDate().equals(first.visitDate()) && other.timeSlot().compareTo(first.timeSlot()) < 0);
+        var names = matches.stream().skip(1).map(m -> m.department().name()).collect(Collectors.joining("或"));
+        reply.append("\n您还可以挂").append(names).append("，目前有号。");
+        if (earlier) reply.append(matches.get(1).department().name()).append("的可约时段更早。");
+        for (var match : matches.subList(1, matches.size())) {
+            var slot = match.nextSchedule();
+            var doctor = directory.getDoctor(slot.doctorId());
+            String period = period(slot.timeSlot());
+            options.add(new BookingDialog.Option(slot, match.department().name(), doctor.name(), period));
+            reply.append("\n\n").append(options.size()).append(". ").append(match.department().name())
+                    .append(" · ").append(doctor.name()).append("医生\n")
+                    .append(slot.visitDate()).append(period).append("，还剩 ").append(slot.remainingQuota())
+                    .append(" 个号。\n").append(match.reason());
+        }
+        return reply + (matches.size() == 2 ? "\n\n回复“第一个”即可核对" + names + "的挂号信息。"
+                : "\n\n回复“第一个”或“第二个”选择排班。") + "确认后才会挂号。";
+    }
+
+    private static String period(com.neuedu.cloudhospital.shared.enums.VisitSlot slot) {
+        return switch (slot) {
+            case MORNING -> "上午";
+            case AFTERNOON -> "下午";
+            case EVENING -> "晚上";
+        };
     }
 
     boolean stillAvailable(BookingDialog.Option option) {
@@ -145,11 +197,7 @@ public class ScheduleAssistant {
                 if (question.contains("晚上")) return slot == VisitSlot.EVENING;
                 return true;
             }).limit(6).map(m -> {
-                String period = switch (m.schedule().timeSlot()) {
-                    case MORNING -> "上午";
-                    case AFTERNOON -> "下午";
-                    case EVENING -> "晚上";
-                };
+                String period = period(m.schedule().timeSlot());
                 options.add(new BookingDialog.Option(m.schedule(), dept.name(), m.doctor().name(), period));
                 return options.size() + ". " + period + " " + m.doctor().name() + "（" + m.doctor().title() + "），擅长："
                         + m.doctor().specialty() + "，余号 " + m.schedule().remainingQuota() + "。";

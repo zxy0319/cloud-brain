@@ -50,7 +50,8 @@
 .description { min-height: 2.6rem; margin: .5rem 0; color: var(--med-muted); font-size: .84rem; line-height: 1.6; }
 /* 推荐理由长文本自动换行：el-tag 默认 nowrap 且固定高度，长理由会撑出横向滚动条 */
 .reason-line { margin-top: .7rem; display: flex; flex-wrap: wrap; gap: .35rem; }
-.reason-line .el-tag { white-space: normal; height: auto; min-height: 24px; padding-top: 3px; padding-bottom: 3px; }
+.reason-line { overflow-wrap: anywhere; line-height: 1.6; }
+.next-slot { margin-top: .75rem; color: #16685f; font-weight: 600; line-height: 1.6; }
 .filter-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .7rem 0; }
 .date-switch { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .doctor-list { display: grid; grid-template-columns: 1fr; gap: 1rem; }

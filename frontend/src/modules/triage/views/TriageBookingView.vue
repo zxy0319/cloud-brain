@@ -27,19 +27,27 @@
       <div v-if="deptLoading" v-loading="true" class="loading-area" />
       <div v-else-if="departments.length" class="card-grid">
         <el-card
-          v-for="match in departments"
+          v-for="(match, index) in departments"
           :key="match.department.departmentId"
           shadow="hover"
           class="pick-card"
-          @click="pickDepartment(match.department.departmentId, match.department.name)"
+          @click="pickDepartment(match.department.departmentId, match.department.name, match.nextSchedule?.visitDate)"
         >
           <div class="department-top">
-            <div class="department-icon">✚</div>
+            <el-tag v-if="sessionId" :type="index === 0 ? 'success' : 'info'" effect="plain">
+              {{ index === 0 ? '首选科室' : '备选科室' }}
+            </el-tag>
+            <div v-else class="department-icon">✚</div>
             <span class="arrow-icon">→</span>
           </div>
           <b class="card-title">{{ match.department.name }}</b>
           <p class="description">{{ match.department.description }}</p>
-          <div class="reason-line"><el-tag type="success" effect="plain" round>{{ match.reason }}</el-tag></div>
+          <div class="reason-line">{{ match.reason }}</div>
+          <div v-if="match.nextSchedule" class="next-slot">
+            最近可约 {{ match.nextSchedule.visitDate }} {{ slotLabel(match.nextSchedule.timeSlot) }}
+            · 余 {{ match.nextSchedule.remainingQuota }} 号
+          </div>
+          <div v-else-if="sessionId && !index" class="next-slot">暂未查到近期号源，请按日期查看排班</div>
         </el-card>
       </div>
       <el-empty v-else-if="!deptLoading && !deptError" description="暂无推荐科室，请稍后重试">
@@ -362,7 +370,8 @@ async function loadDepartments() {
   }
 }
 
-function pickDepartment(departmentId: string, departmentName: string) {
+function pickDepartment(departmentId: string, departmentName: string, nearest?: string) {
+  if (nearest) visitDate.value = nearest
   chosen.value = null
   pendingDepartmentId.value = departmentId
   pendingDepartmentName.value = departmentName

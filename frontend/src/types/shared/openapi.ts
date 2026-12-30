@@ -1483,6 +1483,8 @@ export interface components {
         };
         /** @description 科室推荐 */
         DepartmentMatch: {
+            /** @description 未来八天内最近可约的排班快照（含今天） */
+            nextSchedule?: components["schemas"]["ScheduleDTO"];
             /** @description 科室 */
             department: components["schemas"]["DepartmentDTO"];
             /**
