@@ -161,8 +161,8 @@ public class RegistrationStore {
                 INSERT INTO triage_registration(
                     session_id, patient_id, schedule_id, patient_name, medical_record_no,
                     queue_number, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'BOOKED', ?, ?)
-                """, sessionId, patientId, scheduleId, patientName, medicalRecordNo, queueNumber, now(), now());
+                VALUES (?, ?, ?, ?, ?, ?, 'BOOKED', CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
+                """, sessionId, patientId, scheduleId, patientName, medicalRecordNo, queueNumber);
     }
 
     public long insertEncounter(long registrationId, long patientId, long doctorId, long departmentId) {

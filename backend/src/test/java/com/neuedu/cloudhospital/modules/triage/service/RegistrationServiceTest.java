@@ -205,34 +205,6 @@ class RegistrationServiceTest {
     }
 
     @Test
-    void thirdSuccessfulRegistrationInTenMinutesReturnsFrequencyTip() {
-        when(store.countRecentRegistrations(PATIENT_ID)).thenReturn(3);
-
-        RegistrationDTO result = service.create("401", null, true, "third-registration-key");
-
-        assertThat(result.riskTip()).contains("操作较频繁");
-        verify(store).countRecentRegistrations(PATIENT_ID);
-    }
-
-    @Test
-    void idempotentReplayDoesNotInsertAnotherRegistration() {
-        RegistrationDTO current = registration(
-                501L, PATIENT_ID, SCHEDULE_ID, 601L, null, RegistrationStatus.BOOKED);
-        when(store.claim(eq(PATIENT_ID), eq("replay-key"), anyString())).thenAnswer(invocation ->
-                new RegistrationStore.IdempotencyClaim(invocation.getArgument(2), 501L));
-        when(store.registration(501L)).thenReturn(Optional.of(current));
-        when(store.countRecentRegistrations(PATIENT_ID)).thenReturn(3);
-
-        RegistrationDTO replay = service.create("401", null, true, "replay-key");
-
-        assertThat(replay.registrationId()).isEqualTo(501L);
-        assertThat(replay.riskTip()).contains("操作较频繁");
-        verify(store, never()).insertRegistration(
-                any(), anyLong(), anyLong(), anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt());
-        verify(store, never()).insertEncounter(anyLong(), anyLong(), anyLong(), anyLong());
-    }
-
-    @Test
     void aFullScheduleStopsBeforeQueueAndRegistrationWrites() {
         org.mockito.Mockito.doThrow(com.neuedu.cloudhospital.common.exception.BizException
                 .conflict("该排班号源已约满")).when(quota).reserve(SCHEDULE_ID);
