@@ -14,7 +14,8 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("mysql")
 public class RecommendationService {
-    public record DepartmentMatch(DepartmentDTO department, String reason) {}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record DepartmentMatch(DepartmentDTO department, String reason, ScheduleDTO nextSchedule) {}
     public record DoctorMatch(DoctorDTO doctor, ScheduleDTO schedule, String reason) {}
 
     private final InterviewService interviews;
@@ -28,16 +29,66 @@ public class RecommendationService {
     }
 
     public List<DepartmentMatch> departments(long id) {
-        var summary = interviews.summary(id);
+        return recommend(interviews.summary(id), directory, ai);
+    }
+
+    static List<DepartmentMatch> recommend(com.neuedu.cloudhospital.shared.dto.TriageSummaryDTO summary,
+                                           DoctorQueryApi directory, DeepSeekInterview ai) {
+        var symptoms = summary.symptoms();
+        if (symptoms.isEmpty() || TriageSafety.urgent(String.join("，", symptoms))) return List.of();
         var departments = directory.listDepartments();
         var saved = departments.stream().filter(d -> d.departmentId().equals(summary.recommendedDepartmentId()))
                 .findFirst();
         Map<String, String> catalog = new LinkedHashMap<>();
         for (var dept : departments) catalog.put(dept.name(), dept.description());
-        var selection = saved.map(DepartmentDTO::name).or(() -> ai.department(summary.symptoms(), catalog));
-        return departments.stream().filter(d -> selection.filter(d.name()::equals).isPresent())
-                .map(d -> new DepartmentMatch(d, "根据您描述的" + String.join("、", summary.symptoms())
-                        + "匹配到该科室。科室介绍：" + d.description())).toList();
+        var primary = saved.or(() -> Optional.ofNullable(ai).flatMap(model -> model.department(symptoms, catalog))
+                .flatMap(name -> departments.stream().filter(d -> name.equals(d.name())).findFirst()));
+        if (primary.isEmpty()) return List.of();
+        var first = primary.get();
+        var today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        var result = new ArrayList<DepartmentMatch>();
+        result.add(new DepartmentMatch(first, "根据导诊摘要：" + String.join("、", symptoms),
+                nearest(directory, first, today)));
+        departments.stream().filter(d -> !first.departmentId().equals(d.departmentId()))
+                .map(d -> alternative(first.name(), d, symptoms, directory, today))
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparing((DepartmentMatch m) -> m.nextSchedule().visitDate())
+                        .thenComparing(m -> m.nextSchedule().timeSlot())
+                        .thenComparing(m -> m.nextSchedule().remainingQuota(), Comparator.reverseOrder()))
+                .limit(2).forEachOrdered(result::add);
+        return result;
+    }
+
+    // Only consider related outpatient services with explicit positive symptom evidence.
+    private static DepartmentMatch alternative(String primary, DepartmentDTO dept, List<String> symptoms,
+                                                DoctorQueryApi directory, LocalDate today) {
+        if (!Set.of("呼吸内科", "耳鼻喉科", "全科门诊", "消化内科", "神经内科").contains(primary)) return null;
+        String pattern = switch (dept.name()) {
+            case "耳鼻喉科" -> "鼻塞|流鼻涕|流涕|咽痛|嗓子疼|耳鸣";
+            case "呼吸内科" -> "咳嗽|咳痰";
+            case "消化内科" -> "反酸|烧心|腹胀|便秘";
+            case "神经内科" -> "失眠|头晕";
+            case "全科门诊" -> "咳嗽|鼻塞|流鼻涕|咽痛|嗓子疼|乏力|发热|反酸|腹胀|失眠|头晕";
+            default -> null;
+        };
+        if (pattern == null) return null;
+        var evidence = symptoms.stream().filter(s -> s.matches("(?:昨天开始|今天开始|最近|一直|有点)?(" + pattern + ")"))
+                .findFirst();
+        if (evidence.isEmpty()) return null;
+        var slot = nearest(directory, dept, today);
+        return slot == null ? null : new DepartmentMatch(dept,
+                "您提到“" + evidence.get() + "”，可以到" + dept.name() + "咨询这一症状。", slot);
+    }
+
+    private static ScheduleDTO nearest(DoctorQueryApi directory, DepartmentDTO dept, LocalDate today) {
+        for (int i = 0; i <= 7; i++) {
+            var slot = available(directory, dept.departmentId(), today.plusDays(i), List.of()).stream()
+                    .map(DoctorMatch::schedule)
+                    .min(Comparator.comparing(ScheduleDTO::timeSlot)
+                            .thenComparing(ScheduleDTO::remainingQuota, Comparator.reverseOrder()));
+            if (slot.isPresent()) return slot.get();
+        }
+        return null;
     }
 
     public List<DoctorMatch> doctors(long id, long department, LocalDate date) {

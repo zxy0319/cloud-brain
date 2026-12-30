@@ -6871,6 +6871,14 @@
         "description": "科室推荐",
         "type": "object",
         "properties": {
+          "nextSchedule": {
+            "description": "未来八天内最近可约的排班快照（含今天）",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleDTO"
+              }
+            ]
+          },
           "department": {
             "description": "科室",
             "allOf": [
