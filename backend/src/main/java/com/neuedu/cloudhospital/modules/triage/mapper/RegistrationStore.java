@@ -84,7 +84,7 @@ public class RegistrationStore {
             rs.getLong("schedule_id"),
             rs.getLong("encounter_id"),
             rs.getObject("session_id", Long.class),
-            RegistrationStatus.valueOf(rs.getString("registration_status")));
+            RegistrationStatus.valueOf(rs.getString("registration_status")), null);
 
     private final JdbcTemplate db;
 
@@ -126,6 +126,16 @@ public class RegistrationStore {
                 """, REGISTRATION, registrationId).stream().findFirst();
     }
 
+    /** Counts successful registrations in the trailing 10-minute window using the patient-time index. */
+    public int countRecentRegistrations(long patientId) {
+        Integer count = db.queryForObject("""
+                SELECT COUNT(*) FROM triage_registration
+                WHERE patient_id = ?
+                  AND created_at >= DATE_SUB(NOW(3), INTERVAL 10 MINUTE)
+                """, Integer.class, patientId);
+        return count == null ? 0 : count;
+    }
+
     public boolean registrationExists(long patientId, long scheduleId) {
         Integer count = db.queryForObject("""
                 SELECT COUNT(*) FROM triage_registration
@@ -151,8 +161,8 @@ public class RegistrationStore {
                 INSERT INTO triage_registration(
                     session_id, patient_id, schedule_id, patient_name, medical_record_no,
                     queue_number, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'BOOKED', ?, ?)
-                """, sessionId, patientId, scheduleId, patientName, medicalRecordNo, queueNumber, now(), now());
+                VALUES (?, ?, ?, ?, ?, ?, 'BOOKED', CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
+                """, sessionId, patientId, scheduleId, patientName, medicalRecordNo, queueNumber);
     }
 
     public long insertEncounter(long registrationId, long patientId, long doctorId, long departmentId) {

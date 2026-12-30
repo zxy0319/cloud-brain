@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.neuedu.cloudhospital.common.exception.BizException;
 import com.neuedu.cloudhospital.common.exception.ErrorCode;
 import com.neuedu.cloudhospital.modules.triage.service.EncounterService;
+import com.neuedu.cloudhospital.modules.triage.service.RegistrationRiskTipService;
 import com.neuedu.cloudhospital.modules.triage.service.RegistrationService;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +42,9 @@ class TriageEncounterErrorsTest {
     void setUp() {
         registrationService = mock(RegistrationService.class);
         encounterService = mock(EncounterService.class);
-        registrationMvc = MockMvcBuilders.standaloneSetup(new RegistrationController(registrationService))
+        RegistrationRiskTipService riskTips = mock(RegistrationRiskTipService.class);
+        when(riskTips.decorate(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        registrationMvc = MockMvcBuilders.standaloneSetup(new RegistrationController(registrationService, riskTips))
                 .setControllerAdvice(new TriageEncounterErrors())
                 .build();
         encounterMvc = MockMvcBuilders.standaloneSetup(new EncounterController(encounterService))

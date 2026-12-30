@@ -2,6 +2,7 @@ package com.neuedu.cloudhospital.modules.triage.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -83,6 +84,7 @@ class RegistrationServiceTest {
         assertThat(result).isEqualTo(registration(
                 501L, PATIENT_ID, SCHEDULE_ID, 601L, null, RegistrationStatus.BOOKED));
         assertThat(result.sessionId()).isNull();
+        assertThat(result.riskTip()).isNull();
         verify(quota).reserve(SCHEDULE_ID);
         verify(store).insertRegistration(null, PATIENT_ID, SCHEDULE_ID, "患者甲", "MR0001", 1);
         verify(store).insertEncounter(501L, PATIENT_ID, 201L, 301L);
@@ -263,7 +265,7 @@ class RegistrationServiceTest {
             long registrationId, long patientId, long scheduleId, long encounterId,
             Long sessionId, RegistrationStatus status) {
         return new RegistrationDTO(
-                registrationId, patientId, scheduleId, encounterId, sessionId, status);
+                registrationId, patientId, scheduleId, encounterId, sessionId, status, null);
     }
 
     private static PatientDTO patient(long patientId) {

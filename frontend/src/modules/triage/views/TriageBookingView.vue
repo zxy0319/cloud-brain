@@ -195,6 +195,14 @@
               <el-descriptions-item label="预约时段">{{ chosen ? (scheduleSessionLabel(chosen.schedule.scheduleId) || slotLabel(chosen.schedule.timeSlot)) : '—' }}</el-descriptions-item>
               <el-descriptions-item label="状态">{{ statusLabel(result.status) }}</el-descriptions-item>
             </el-descriptions>
+            <el-alert
+              v-if="result.riskTip"
+              :title="result.riskTip"
+              type="warning"
+              :closable="false"
+              show-icon
+              style="margin-top: 12px"
+            />
             <div class="receipt-actions">
               <el-button type="primary" @click="router.push('/patient/visits')">进入我的就诊</el-button>
               <el-button @click="viewRegistration">查看挂号详情</el-button>

@@ -3,6 +3,7 @@ package com.neuedu.cloudhospital.modules.triage.controller;
 import com.neuedu.cloudhospital.common.result.ApiResponse;
 import com.neuedu.cloudhospital.common.exception.BizException;
 import com.neuedu.cloudhospital.modules.triage.service.InterviewService;
+import com.neuedu.cloudhospital.modules.triage.service.RegistrationRiskTipService;
 import com.neuedu.cloudhospital.modules.triage.service.RegistrationService;
 import com.neuedu.cloudhospital.shared.dto.RegistrationDTO;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -69,9 +70,11 @@ public class RegistrationController {
     }
 
     private final RegistrationService service;
+    private final RegistrationRiskTipService riskTips;
 
-    public RegistrationController(RegistrationService service) {
+    public RegistrationController(RegistrationService service, RegistrationRiskTipService riskTips) {
         this.service = service;
+        this.riskTips = riskTips;
     }
 
     private <T> ApiResponse<T> ok(T value) {
@@ -82,7 +85,10 @@ public class RegistrationController {
     public ApiResponse<RegistrationDTO> create(
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody Input input) {
-        return ok(service.create(input.scheduleId(), input.sessionId(), input.confirmed(), idempotencyKey));
+        RegistrationDTO registration = service.create(
+                input.scheduleId(), input.sessionId(), input.confirmed(), idempotencyKey);
+        // The service transaction has committed here; risk statistics cannot roll back registration.
+        return ok(riskTips.decorate(registration));
     }
 
     @GetMapping("/{id}")
